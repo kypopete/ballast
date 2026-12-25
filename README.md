@@ -19,3 +19,7 @@ npx serve demo
 ```
 
 `demo/ballast.js` is a copy of `dist/ballast.standalone.js`.
+
+## Licence
+
+MIT, see `LICENSE`. The built file also includes three.js (MIT) and Rapier (Apache 2.0), which keep their own licences.
