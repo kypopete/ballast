@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ballast engine demo</title>
+<meta name="claude:search" content="A playable 3D physics sandbox running on the Ballast engine, built on three.js and Rapier. Drive a small red car round a sunny low-poly town, walk about, or fly and place explosive charges that bring down two buildings piece by piece. Has replays, slow motion, quality settings and a performance overlay. Also known as: demolition sandbox, driving toy, game engine test level.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1f2630;--paper:#fff6e6;--red:#e2442b;--teal:#1f6f78;--sand:#eccf9f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#e9c795;color:var(--ink);
+  font:600 16px/1.25 "Barlow Semi Condensed",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#game{position:fixed;inset:0;--bl-font:"Barlow Semi Condensed",system-ui,sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-content:center;text-align:center;gap:10px;background:#e9c795;transition:opacity .4s}
+#splash h1{margin:0;font-size:52px;line-height:1.05}#splash p{margin:0;font-weight:500}
+#splash.gone{opacity:0;pointer-events:none}
+
+#top{position:fixed;z-index:30;left:10px;right:10px;top:10px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+#modes{display:flex;background:var(--paper);border-radius:12px;padding:4px;box-shadow:0 3px 0 rgba(31,38,48,.35);pointer-events:auto}
+#modes button{min-height:44px;padding:0 13px;border-radius:9px}
+#modes button[aria-pressed=true]{background:var(--teal);color:#fff}
+#gear{width:52px;height:52px;border-radius:12px;background:var(--paper);box-shadow:0 3px 0 rgba(31,38,48,.35);pointer-events:auto;display:grid;place-items:center}
+
+#read{position:fixed;z-index:25;left:16px;top:74px;color:#fff;text-shadow:0 1px 3px rgba(31,38,48,.75);pointer-events:none}
+#read b{display:block;font-size:30px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+#read span{font-weight:500}
+#act{position:fixed;z-index:30;right:10px;top:74px;display:grid;gap:8px;justify-items:end}
+#act button{min-height:46px;padding:0 16px;border-radius:12px;background:var(--paper);box-shadow:0 3px 0 rgba(31,38,48,.35)}
+#act button.hot{background:var(--red);color:#fff}
+#act button:active,#gear:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(31,38,48,.35)}
+#game .bl-toasts{top:auto;bottom:230px}#game .bl-debug{top:136px;max-height:calc(100% - 380px)}
+@media(max-height:520px){#game .bl-toasts{bottom:auto;top:76px;right:190px;left:120px}#game .bl-debug{max-height:calc(100% - 146px)}}
+[hidden]{display:none!important}
+
+#menu{position:fixed;z-index:60;inset:0;background:rgba(31,38,48,.45);display:grid;place-items:center;padding:16px}
+#menu section{width:min(100%,380px);max-height:100%;overflow:auto;background:var(--paper);border-radius:18px;padding:18px 18px 20px;display:grid;gap:4px}
+#menu h2{margin:0 0 6px;font-size:28px}
+#menu label{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:46px;border-bottom:1px solid rgba(31,38,48,.14)}
+#menu input[type=checkbox]{width:26px;height:26px;accent-color:var(--teal)}
+#menu select{font:inherit;font-size:16px;min-height:40px;padding:0 8px;border-radius:9px;border:1px solid rgba(31,38,48,.35);background:#fff;color:var(--ink)}
+#menu .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+#menu .row button{min-height:48px;border-radius:12px;background:var(--sand)}#menu .row .go{background:var(--teal);color:#fff}
+#keys{margin:10px 0 0;font-weight:500;font-size:14px}
+@media(pointer:coarse){#keys{display:none}}
+@media(max-width:380px){#modes button{padding:0 10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="splash"><h1>Ballast</h1><p id="state">Loading the engine</p></div>
+
+<nav id="top" hidden>
+  <div id="modes">
+    <button data-mode="drive" aria-pressed="true">Drive</button>
+    <button data-mode="walk" aria-pressed="false">Walk</button>
+    <button data-mode="fly" aria-pressed="false">Demolish</button>
+    <button data-mode="iso" aria-pressed="false">Above</button>
+  </div>
+  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
+</nav>
+<div id="read" hidden><b id="big">0</b><span id="small">mph</span></div>
+<div id="act" hidden>
+  <button id="detonate" class="hot" hidden>Detonate</button>
+  <button id="respawn">Reset car</button>
+  <button id="replay">Watch replay</button>
+</div>
+
+<div id="menu" hidden>
+  <section>
+    <h2>Settings</h2>
+    <label>Quality<select id="quality"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
+    <label>Sky<select id="sky"><option value="golden">Golden hour</option><option value="day">Day</option><option value="overcast">Overcast</option><option value="night">Night</option></select></label>
+    <label>Sound<input type="checkbox" id="sound" checked></label>
+    <label>Vibration<input type="checkbox" id="buzz" checked></label>
+    <label>Occlusion culling<input type="checkbox" id="occ" checked></label>
+    <label>Performance overlay<input type="checkbox" id="stats"></label>
+    <label>Show colliders<input type="checkbox" id="col"></label>
+    <div class="row"><button type="button" id="bench">Run benchmark</button><button type="button" id="again">Rebuild town</button></div>
+    <div class="row"><span></span><button type="button" class="go" id="done">Done</button></div>
+    <p id="keys">WASD or arrows to move, Space for handbrake or jump, Shift to run or speed up, Q and E to fly down and up, F to throw, R to reset the car. Gamepads work too.</p>
+  </section>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
